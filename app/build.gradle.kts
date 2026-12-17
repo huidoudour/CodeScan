@@ -11,8 +11,8 @@ plugins {
 // ===== 按项目修改 =====
 val appName = "CodeScan"         // 产物名称前缀
 val baseVersionCode = 300        // 基础版本号
-val baseVersionName = "5.1"      // 基础版本名
-val backVersionCode = 384        // git 不可用时的回退提交数量
+val baseVersionName = "5.3"      // 基础版本名
+val backVersionCode = 420        // git 不可用时的回退提交数量
 // =====================
 
 fun Project.gitCommitCount(): Int = try {
