@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -135,6 +136,8 @@ class HistoryFragment : Fragment() {
             // 同步保存到私有目录
             try {
                 jsonFileManager.saveAllScanResultsToPrivateDir(scanResults)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -147,13 +150,15 @@ class HistoryFragment : Fragment() {
                 }
             }
 
+            val b = _binding ?: return@launch
+            if (!isAdded) return@launch
             adapter.updateData(scanResults)
 
             if (showLoading) {
-                binding.loadingView.visibility = View.GONE
+                b.loadingView.visibility = View.GONE
             }
-            binding.historyRecyclerView.visibility = View.VISIBLE
-            binding.emptyState.visibility = if (scanResults.isEmpty()) View.VISIBLE else View.GONE
+            b.historyRecyclerView.visibility = View.VISIBLE
+            b.emptyState.visibility = if (scanResults.isEmpty()) View.VISIBLE else View.GONE
         }
     }
 
@@ -180,6 +185,8 @@ class HistoryFragment : Fragment() {
                     // 同时保存到私有目录
                     try {
                         jsonFileManager.saveScanResultToPrivateDir(updatedScanResult)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         e.printStackTrace()
                     }
@@ -324,6 +331,8 @@ class HistoryFragment : Fragment() {
                         safExportLauncher.launch(jsonFileManager.getExportFileName())
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 launch(Dispatchers.Main) {
@@ -377,6 +386,8 @@ class HistoryFragment : Fragment() {
                 launch(Dispatchers.Main) {
                     Toast.makeText(requireContext(), getString(R.string.export_success), Toast.LENGTH_SHORT).show()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 launch(Dispatchers.Main) {
@@ -437,6 +448,8 @@ class HistoryFragment : Fragment() {
                         // 同步保存到私有目录
                         try {
                             jsonFileManager.saveScanResultToPrivateDir(scanResult)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             e.printStackTrace()
                         }
@@ -448,6 +461,8 @@ class HistoryFragment : Fragment() {
                     Toast.makeText(requireContext(), getString(R.string.history_import_success, successCount), Toast.LENGTH_SHORT).show()
                     loadHistory()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
                 launch(Dispatchers.Main) {

@@ -27,6 +27,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.textfield.TextInputEditText
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import me.huidoudour.qrcode.scan.databinding.FragmentScannerBinding
 import java.util.concurrent.ExecutorService
@@ -54,7 +55,7 @@ class ScannerFragment : Fragment() {
     private val maxWindowRunnable = Runnable { finalizeCollection() }
 
     private fun finalizeCollection() {
-        if (!isScanning || accumulatedResults.isEmpty()) return
+        if (!isScanning || accumulatedResults.isEmpty() || !isAdded || view == null) return
         isScanning = false
         collectHandler.removeCallbacks(collectRunnable)
         collectHandler.removeCallbacks(maxWindowRunnable)
@@ -67,10 +68,11 @@ class ScannerFragment : Fragment() {
     }
 
     private val requestPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+        val ctx = context ?: return@registerForActivityResult
         if (isGranted) {
-            startCamera()
+            if (isAdded) startCamera()
         } else {
-            Toast.makeText(requireContext(), getString(R.string.camera_permission_denied), Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, ctx.getString(R.string.camera_permission_denied), Toast.LENGTH_SHORT).show()
         }
     }
     
@@ -96,7 +98,11 @@ class ScannerFragment : Fragment() {
         cameraExecutor = Executors.newSingleThreadExecutor()
         db = AppDatabase.getDatabase(requireContext())
         jsonFileManager = JsonFileManager(requireContext())
-        
+        isScanning = true
+        synchronized(accumulatedResults) {
+            accumulatedResults.clear()
+        }
+
         setupToolbarMenu()
 
         if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -137,12 +143,17 @@ class ScannerFragment : Fragment() {
     }
 
     private fun startCamera() {
-        val cameraProviderFuture = ProcessCameraProvider.getInstance(requireContext())
-        
+        if (!isAdded) return
+        val context = requireContext()
+        val density = resources.displayMetrics.density
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+
         cameraProviderFuture.addListener({
+            val b = _binding ?: return@addListener
+            if (!isAdded || view == null) return@addListener
             val cameraProvider = cameraProviderFuture.get()
             val preview = Preview.Builder().build()
-            preview.setSurfaceProvider(binding.previewView.surfaceProvider)
+            preview.setSurfaceProvider(b.previewView.surfaceProvider)
 
             val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
 
@@ -151,7 +162,7 @@ class ScannerFragment : Fragment() {
                 .build()
 
             val qrCodeAnalyzer = QRCodeAnalyzer { results ->
-                if (isScanning && results.isNotEmpty()) {
+                if (isScanning && results.isNotEmpty() && view != null) {
                     var newCodeAdded = false
                     synchronized(accumulatedResults) {
                         for (r in results) {
@@ -176,11 +187,13 @@ class ScannerFragment : Fragment() {
             // 璁＄畻鎵�弿妗嗙殑鍧愭爣
             // 鐢变簬 ML Kit 鐨勬潯褰㈢爜鍧愭爣宸茬粡鍦ㄥ浘鍍忓潗鏍囩郴涓�紝
             // 鎴戜滑闇€瑕佹牴鎹��瑙堝拰鍥惧儚灏哄�鐨勬瘮渚嬫潵璁剧疆鎵�弿妗嗚竟鐣?
-            binding.previewView.post {
-                val previewWidth = binding.previewView.width
-                val previewHeight = binding.previewView.height
+            b.previewView.post {
+                val previewView = _binding?.previewView ?: return@post
+                if (!isAdded) return@post
+                val previewWidth = previewView.width
+                val previewHeight = previewView.height
                 val scanFrameSize = 280 // 鎵�弿妗嗗ぇ灏忥紙dp锛?
-                val scanFrameSizePx = (scanFrameSize * requireContext().resources.displayMetrics.density).toInt()
+                val scanFrameSizePx = (scanFrameSize * density).toInt()
 
                 // 璁＄畻鎵�弿妗嗗湪棰勮�瑙嗗浘涓�殑浣嶇疆锛堜腑澶�級
                 val previewLeft = (previewWidth - scanFrameSizePx) / 2f
@@ -199,7 +212,7 @@ class ScannerFragment : Fragment() {
             try {
                 cameraProvider.unbindAll()
                 camera = cameraProvider.bindToLifecycle(
-                    this,
+                    viewLifecycleOwner,
                     cameraSelector,
                     preview,
                     imageAnalysis
@@ -207,10 +220,11 @@ class ScannerFragment : Fragment() {
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-        }, ContextCompat.getMainExecutor(requireContext()))
+        }, ContextCompat.getMainExecutor(context))
     }
 
     private fun showConfirmationDialog(results: List<Pair<String, String>>) {
+        if (!isAdded || view == null) return
         val dialogView = layoutInflater.inflate(R.layout.dialog_scan_result, null)
         val multiResultHint = dialogView.findViewById<TextView>(R.id.multiResultHint)
         val resultsContainer = dialogView.findViewById<LinearLayout>(R.id.resultsContainer)
@@ -291,16 +305,18 @@ class ScannerFragment : Fragment() {
         }
         
         if (toSave.isNotEmpty()) {
+            val appContext = requireContext().applicationContext
+            val savedMessage = getString(R.string.toast_all_saved)
             lifecycleScope.launch {
                 db.scanResultDao().insertAll(toSave)
                 try {
                     jsonFileManager.saveAllScanResultsToPrivateDir(toSave)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
-                requireActivity().runOnUiThread {
-                    Toast.makeText(requireContext(), getString(R.string.toast_all_saved), Toast.LENGTH_SHORT).show()
-                }
+                Toast.makeText(appContext, savedMessage, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -330,52 +346,61 @@ class ScannerFragment : Fragment() {
      * 淇濆瓨鍗曟潯鎵�弿缁撴灉鍒版暟鎹�簱鍜岀�鏈夌洰褰?
      */
     private fun saveScanResult(result: String, codeType: String, remark: String) {
+        val appContext = requireContext().applicationContext
+        val savedMessage = getString(R.string.toast_item_saved)
         lifecycleScope.launch {
             val scanResult = ScanResult(content = result, remark = if (remark.isEmpty()) null else remark, codeType = codeType, timestamp = System.currentTimeMillis())
             db.scanResultDao().insert(scanResult)
-            
+
             // 鍚屾椂淇濆瓨鍒扮�鏈夌洰褰?
             try {
                 jsonFileManager.saveScanResultToPrivateDir(scanResult)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-            
-            requireActivity().runOnUiThread {
-                Toast.makeText(requireContext(), getString(R.string.toast_item_saved), Toast.LENGTH_SHORT).show()
-            }
+
+            Toast.makeText(appContext, savedMessage, Toast.LENGTH_SHORT).show()
         }
     }
     
     private fun scanImageFromGallery(uri: Uri) {
+        val ctx = context ?: return
         try {
-            val image = InputImage.fromFilePath(requireContext(), uri)
+            val image = InputImage.fromFilePath(ctx, uri)
             val scanner = BarcodeScanning.getClient()
-            
+
             scanner.process(image)
                 .addOnSuccessListener { barcodes ->
+                    val currentContext = context ?: return@addOnSuccessListener
+                    if (!isAdded || view == null) return@addOnSuccessListener
                     if (barcodes.isNotEmpty()) {
                         val validResults = barcodes
                             .filter { it.rawValue != null && it.rawValue!!.isNotEmpty() }
                             .map { Pair(it.rawValue!!, getCodeTypeName(it.format)) }
                             .distinctBy { it.first }
-                        
+
                         if (validResults.isNotEmpty()) {
                             showConfirmationDialog(validResults)
                         } else {
-                            Toast.makeText(requireContext(), getString(R.string.no_valid_qr_code), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(currentContext, currentContext.getString(R.string.no_valid_qr_code), Toast.LENGTH_SHORT).show()
                         }
                     } else {
-                        Toast.makeText(requireContext(), getString(R.string.no_qr_code_found), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(currentContext, currentContext.getString(R.string.no_qr_code_found), Toast.LENGTH_SHORT).show()
                     }
                 }
                 .addOnFailureListener { e ->
+                    val currentContext = context ?: return@addOnFailureListener
+                    if (!isAdded || view == null) return@addOnFailureListener
                     e.printStackTrace()
-                    Toast.makeText(requireContext(), getString(R.string.recognition_failed, e.message), Toast.LENGTH_LONG).show()
+                    Toast.makeText(currentContext, currentContext.getString(R.string.recognition_failed, e.message), Toast.LENGTH_LONG).show()
                 }
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(requireContext(), getString(R.string.read_image_failed, e.message), Toast.LENGTH_LONG).show()
+            context?.let { currentContext ->
+                Toast.makeText(currentContext, currentContext.getString(R.string.read_image_failed, e.message), Toast.LENGTH_LONG).show()
+            }
         }
     }
     
@@ -397,10 +422,15 @@ class ScannerFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
+        isScanning = false
         collectHandler.removeCallbacks(collectRunnable)
         collectHandler.removeCallbacks(maxWindowRunnable)
+        synchronized(accumulatedResults) {
+            accumulatedResults.clear()
+        }
+        camera = null
+        super.onDestroyView()
+        _binding = null
         cameraExecutor.shutdown()
     }
 }
