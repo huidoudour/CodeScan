@@ -22,6 +22,9 @@ interface ScanResultDao {
 
     @Delete
     suspend fun delete(scanResult: ScanResult)
+
+    @Delete
+    suspend fun deleteSelected(scanResults: List<ScanResult>)
     
     @Query("DELETE FROM scan_results")
     suspend fun deleteAll()

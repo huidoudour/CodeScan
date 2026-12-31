@@ -153,4 +153,14 @@
     <string name="table_header_time">Time</string>
     <string name="table_header_startup_page">Startup Page</string>
     <string name="export_data_empty">Data is empty</string>
+
+    <!-- Batch Management -->
+    <string name="history_batch_manage">Batch Manage</string>
+    <string name="history_batch_empty">No records to manage</string>
+    <string name="history_batch_selected_count">%1$d selected</string>
+    <string name="history_batch_select_all">Select all</string>
+    <string name="history_batch_deselect_all">Deselect all</string>
+    <string name="history_batch_delete_title">Delete selected records</string>
+    <string name="history_batch_delete_message">Are you sure you want to delete the %1$d selected records? This action cannot be undone.</string>
+    <string name="history_batch_deleted">Deleted %1$d records</string>
 </resources>

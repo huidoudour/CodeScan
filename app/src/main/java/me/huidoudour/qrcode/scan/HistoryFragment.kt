@@ -7,6 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.huidoudour.qrcode.scan.databinding.FragmentHistoryBinding
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,6 +39,16 @@ class HistoryFragment : Fragment() {
     private lateinit var db: AppDatabase
     private lateinit var adapter: HistoryAdapter
     private lateinit var jsonFileManager: JsonFileManager
+
+    private var isInSelectionMode = false
+    private var normalListBottomPadding = 0
+    private var selectionListBottomPadding = 0
+
+    private val selectionBackCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            exitSelectionMode()
+        }
+    }
     
     // 文件选择器（导入用），优先使用 FileManager，未安装则回退系统 SAF
     private val filePickerLauncher = registerForActivityResult(
@@ -79,16 +91,28 @@ class HistoryFragment : Fragment() {
         db = AppDatabase.getDatabase(requireContext())
         jsonFileManager = JsonFileManager(requireContext())
 
-        adapter = HistoryAdapter(emptyList()) { scanResult, action ->
-            when (action) {
-                "edit" -> showEditDialog(scanResult)
-                "delete" -> deleteScanResult(scanResult)
-                "export" -> navigateToExport(scanResult)
-            }
-        }
+        adapter = HistoryAdapter(
+            emptyList(),
+            onActionSelected = { scanResult, action ->
+                when (action) {
+                    "edit" -> showEditDialog(scanResult)
+                    "delete" -> deleteScanResult(scanResult)
+                    "export" -> navigateToExport(scanResult)
+                }
+            },
+            onSelectionChanged = { if (isInSelectionMode) updateSelectionUi() }
+        )
 
         binding.historyRecyclerView.layoutManager = LinearLayoutManager(requireContext())
         binding.historyRecyclerView.adapter = adapter
+
+        normalListBottomPadding = binding.historyRecyclerView.paddingBottom
+        selectionListBottomPadding = normalListBottomPadding + (56 * resources.displayMetrics.density).toInt()
+
+        binding.btnBatchDelete.setOnClickListener { confirmBatchDelete() }
+        binding.btnBatchExport.setOnClickListener { exportSelectedRecords() }
+
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, selectionBackCallback)
         
         setupToolbarMenu()
         loadHistory()
@@ -115,6 +139,14 @@ class HistoryFragment : Fragment() {
                 }
                 R.id.action_export_all -> {
                     exportAllRecords()
+                    true
+                }
+                R.id.action_batch_manage -> {
+                    enterSelectionMode()
+                    true
+                }
+                R.id.action_select_all -> {
+                    adapter.toggleSelectAll()
                     true
                 }
                 else -> false
@@ -153,6 +185,13 @@ class HistoryFragment : Fragment() {
             val b = _binding ?: return@launch
             if (!isAdded) return@launch
             adapter.updateData(scanResults)
+            if (isInSelectionMode) {
+                if (scanResults.isEmpty()) {
+                    exitSelectionMode()
+                } else {
+                    updateSelectionUi()
+                }
+            }
 
             if (showLoading) {
                 b.loadingView.visibility = View.GONE
@@ -160,6 +199,90 @@ class HistoryFragment : Fragment() {
             b.historyRecyclerView.visibility = View.VISIBLE
             b.emptyState.visibility = if (scanResults.isEmpty()) View.VISIBLE else View.GONE
         }
+    }
+
+    private fun enterSelectionMode() {
+        if (adapter.itemCount == 0) {
+            Toast.makeText(requireContext(), getString(R.string.history_batch_empty), Toast.LENGTH_SHORT).show()
+            return
+        }
+        isInSelectionMode = true
+        selectionBackCallback.isEnabled = true
+        adapter.enterSelectionMode()
+        binding.toolbar.menu.clear()
+        binding.toolbar.inflateMenu(R.menu.history_selection_menu)
+        binding.toolbar.setNavigationIcon(R.drawable.ic_close)
+        binding.toolbar.setNavigationOnClickListener { exitSelectionMode() }
+        binding.selectionActionBar.visibility = View.VISIBLE
+        binding.historyRecyclerView.setPadding(
+            binding.historyRecyclerView.paddingLeft,
+            binding.historyRecyclerView.paddingTop,
+            binding.historyRecyclerView.paddingRight,
+            selectionListBottomPadding
+        )
+        updateSelectionUi()
+    }
+
+    private fun exitSelectionMode() {
+        if (!isInSelectionMode) return
+        isInSelectionMode = false
+        selectionBackCallback.isEnabled = false
+        adapter.exitSelectionMode()
+        binding.toolbar.menu.clear()
+        binding.toolbar.inflateMenu(R.menu.history_menu)
+        binding.toolbar.title = getString(R.string.title_history)
+        binding.toolbar.setNavigationIcon(R.drawable.ic_history)
+        binding.toolbar.setNavigationOnClickListener(null)
+        binding.selectionActionBar.visibility = View.GONE
+        binding.historyRecyclerView.setPadding(
+            binding.historyRecyclerView.paddingLeft,
+            binding.historyRecyclerView.paddingTop,
+            binding.historyRecyclerView.paddingRight,
+            normalListBottomPadding
+        )
+    }
+
+    private fun updateSelectionUi() {
+        val count = adapter.getSelectedCount()
+        binding.toolbar.title = getString(R.string.history_batch_selected_count, count)
+        binding.toolbar.menu.findItem(R.id.action_select_all)?.title = getString(
+            if (adapter.isAllSelected()) R.string.history_batch_deselect_all else R.string.history_batch_select_all
+        )
+        binding.btnBatchDelete.isEnabled = count > 0
+        binding.btnBatchExport.isEnabled = count > 0
+    }
+
+    private fun confirmBatchDelete() {
+        val selected = adapter.getSelectedResults()
+        if (selected.isEmpty()) return
+        MaterialAlertDialogBuilder(requireContext(), R.style.Theme_CodeScan_Dialog)
+            .setTitle(getString(R.string.history_batch_delete_title))
+            .setMessage(getString(R.string.history_batch_delete_message, selected.size))
+            .setPositiveButton(getString(R.string.button_confirm)) { dialog, _ ->
+                lifecycleScope.launch {
+                    db.scanResultDao().deleteSelected(selected)
+                    exitSelectionMode()
+                    loadHistory()
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.history_batch_deleted, selected.size),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton(getString(R.string.button_cancel)) { dialog, _ ->
+                dialog.dismiss()
+            }
+            .setBackgroundInsetStart(32)
+            .setBackgroundInsetEnd(32)
+            .show()
+    }
+
+    private fun exportSelectedRecords() {
+        val selected = adapter.getSelectedResults()
+        if (selected.isEmpty()) return
+        exportRecords(selected)
     }
 
     private fun showEditDialog(scanResult: ScanResult) {
@@ -299,9 +422,16 @@ class HistoryFragment : Fragment() {
     
     private fun exportAllRecords() {
         lifecycleScope.launch(Dispatchers.IO) {
+            val scanResults = db.scanResultDao().getAll()
+            withContext(Dispatchers.Main) {
+                exportRecords(scanResults)
+            }
+        }
+    }
+
+    private fun exportRecords(scanResults: List<ScanResult>) {
+        lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val scanResults = db.scanResultDao().getAll()
-                
                 if (scanResults.isEmpty()) {
                     launch(Dispatchers.Main) {
                         Toast.makeText(requireContext(), getString(R.string.history_no_records_to_export), Toast.LENGTH_SHORT).show()
@@ -486,6 +616,8 @@ class HistoryFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        selectionBackCallback.isEnabled = false
+        isInSelectionMode = false
         _binding = null
     }
 

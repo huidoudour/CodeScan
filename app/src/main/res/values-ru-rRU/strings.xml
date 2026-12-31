@@ -171,4 +171,14 @@ EAN-13 поддерживает только цифры 0-9, ваши данны
     <string name="table_header_time">Время</string>
     <string name="table_header_startup_page">Страница запуска</string>
     <string name="export_data_empty">Данные пусты</string>
+
+    <!-- Batch Management -->
+    <string name="history_batch_manage">Массовое управление</string>
+    <string name="history_batch_empty">Нет записей для управления</string>
+    <string name="history_batch_selected_count">Выбрано: %1$d</string>
+    <string name="history_batch_select_all">Выбрать все</string>
+    <string name="history_batch_deselect_all">Снять выделение</string>
+    <string name="history_batch_delete_title">Удалить выбранные записи</string>
+    <string name="history_batch_delete_message">Удалить выбранные записи (%1$d)? Это действие нельзя отменить.</string>
+    <string name="history_batch_deleted">Удалено записей: %1$d</string>
 </resources>

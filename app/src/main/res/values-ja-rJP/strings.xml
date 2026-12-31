@@ -171,4 +171,14 @@ EAN-13は0-9の数字のみを使用できます。あなたのデータには�
     <string name="table_header_time">時間</string>
     <string name="table_header_startup_page">起動ページ</string>
     <string name="export_data_empty">データが空です</string>
+
+    <!-- Batch Management -->
+    <string name="history_batch_manage">一括管理</string>
+    <string name="history_batch_empty">管理できる記録がありません</string>
+    <string name="history_batch_selected_count">%1$d件選択中</string>
+    <string name="history_batch_select_all">すべて選択</string>
+    <string name="history_batch_deselect_all">選択解除</string>
+    <string name="history_batch_delete_title">選択した記録を削除</string>
+    <string name="history_batch_delete_message">選択した%1$d件の記録を削除してもよろしいですか？この操作は元に戻せません。</string>
+    <string name="history_batch_deleted">%1$d件の記録を削除しました</string>
 </resources>

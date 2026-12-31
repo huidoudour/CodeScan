@@ -172,4 +172,14 @@ EAN-13 只能使用 0-9 数字，你的数据包含其他字符
     <string name="table_header_time">时间</string>
     <string name="table_header_startup_page">启动页面</string>
     <string name="export_data_empty">数据为空</string>
+
+    <!-- Batch Management -->
+    <string name="history_batch_manage">批量管理</string>
+    <string name="history_batch_empty">暂无可管理的记录</string>
+    <string name="history_batch_selected_count">已选择 %1$d 项</string>
+    <string name="history_batch_select_all">全选</string>
+    <string name="history_batch_deselect_all">取消全选</string>
+    <string name="history_batch_delete_title">删除所选记录</string>
+    <string name="history_batch_delete_message">确定要删除选中的 %1$d 条记录吗？此操作不可恢复。</string>
+    <string name="history_batch_deleted">已删除 %1$d 条记录</string>
 </resources>

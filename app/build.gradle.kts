@@ -43,7 +43,13 @@ tasks.matching { it.name.startsWith("assemble") || it.name.startsWith("bundle") 
 
 android {
     namespace = "me.huidoudour.qrcode.scan"
-    compileSdk = 37
+    //ndkVersion = "30.0.14904198"
+    buildToolsVersion = "37.0.0"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "me.huidoudour.QRCode.scan"
@@ -101,8 +107,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures {
         viewBinding = true
